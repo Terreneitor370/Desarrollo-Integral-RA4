@@ -1,10 +1,13 @@
 from decimal import Decimal
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .models import Category, Product
+
+# Usuario personalizado del proyecto (users.User, inicia sesion con email)
+User = get_user_model()
 
 # Rutas de la API (api/v1/ en tienda_online/urls.py + router de products/urls.py)
 CATEGORIES_URL = '/api/v1/categories/'
@@ -15,7 +18,7 @@ class CategoryTestCase(TestCase):
     def setUp(self):
         # Usuario de prueba autenticado en el cliente (opcion A de la practica)
         self.client = APIClient()
-        self.user = User.objects.create_user(username='test', password='test123')
+        self.user = User.objects.create_user(username='test', email='test@tienda.com', password='test123')
         self.client.force_authenticate(user=self.user)
         self.category = Category.objects.create(name='Electronica')
 
@@ -36,7 +39,7 @@ class ProductTestCase(TestCase):
     def setUp(self):
         # ProductViewSet usa IsAuthenticated, por eso se autentica al usuario de prueba
         self.client = APIClient()
-        self.user = User.objects.create_user(username='test', password='test123')
+        self.user = User.objects.create_user(username='test', email='test@tienda.com', password='test123')
         self.client.force_authenticate(user=self.user)
         self.category = Category.objects.create(name='Electronica')
         self.product = Product.objects.create(
@@ -88,7 +91,7 @@ class PrecioFinalTestCase(TestCase):
     def setUp(self):
         # Cliente sin autenticar: cada prueba decide si manda o no el token JWT
         self.client = APIClient()
-        self.user = User.objects.create_user(username='test', password='test123')
+        self.user = User.objects.create_user(username='test', email='test@tienda.com', password='test123')
         electronica = Category.objects.create(name='Electronica')
         ropa = Category.objects.create(name='Ropa')
         self.laptop = Product.objects.create(
@@ -105,9 +108,9 @@ class PrecioFinalTestCase(TestCase):
         )
 
     def test_precio_final_con_token(self):
-        # Se pide un JWT real en /token/ y se manda en el header Authorization
-        datos = {'username': 'test', 'password': 'test123'}
-        login = self.client.post('/api/v1/token/', datos, format='json')
+        # Se pide un JWT real en /auth/token/ y se manda en el header Authorization
+        datos = {'email': 'test@tienda.com', 'password': 'test123'}
+        login = self.client.post('/api/v1/auth/token/', datos, format='json')
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
 
         # Dos productos de categorias distintas: cada una aplica su propia estrategia
