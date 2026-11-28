@@ -1,0 +1,70 @@
+name: tienda-online
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Falta MYSQL_DATABASE en .env}
+      MYSQL_USER: ${MYSQL_USER:?Falta MYSQL_USER en .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Falta MYSQL_PASSWORD en .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+    volumes:
+      # Volumen: los datos sobreviven a "docker compose down"
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Por TCP: solo responde cuando MySQL ya termino de inicializarse
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    networks:
+      - tienda_net
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Falta DJANGO_SECRET_KEY en .env}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/swagger/', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+      start_period: 15s
+    networks:
+      - tienda_net
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      # La usa el navegador (fuera de Docker), por eso es localhost y no "backend"
+      VITE_BASE_API_URL: http://localhost:8000
+      VITE_LOCAL_STORAGE_ITEM_NAME: TOKEN
+    ports:
+      - "5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - tienda_net
+
+volumes:
+  mysql_data:
+
+networks:
+  tienda_net:
+    driver: bridge
